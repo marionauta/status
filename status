@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+
+from logging import Logger
+from os import getenv
+from pathlib import Path
+from subprocess import PIPE, run
+
+logger = Logger(__name__)
+
+
+def main():
+    services = read_services()
+    if not services:
+        return
+    actives = get("is-active", services)
+    enabled = get("is-enabled", services)
+    row_format = f"{{:{1 + max(map(len, services))}}}{{:{1 + max(map(len, actives))}}}{{:{1 + max(map(len, enabled))}}}"
+    for index, service in enumerate(services):
+        print(row_format.format(service, actives[index], enabled[index]))
+
+
+def read_services() -> list[str]:
+    config = find_configuration()
+    if config is None:
+        return []
+    path = Path(config)
+    if not path.exists():
+        logger.warning(f"No configuration file found at {path}")
+        return []
+    with open(config, "r") as file:
+        return list(
+            filter(
+                lambda x: not x.startswith("#"),
+                map(lambda s: s.strip(), file.readlines()),
+            ),
+        )
+
+
+def find_configuration() -> str | None:
+    xdg = getenv("XDG_CONFIG_HOME")
+    if xdg:
+        return f"{xdg}/statusrc"
+    home = getenv("HOME")
+    if home:
+        return f"{home}/.config/statusrc"
+    return None
+
+
+def get(subcommand: str, services: list[str]) -> list[str]:
+    command = ["systemctl", subcommand] + services
+    result = run(command, stdout=PIPE)
+    return result.stdout.decode("utf-8").splitlines()
+
+
+if __name__ == "__main__":
+    main()
